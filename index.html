@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Chapada Orgânica</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body { font-family: Arial; background:#f2f2f2; padding:15px; }
+.container { background:#fff; padding:20px; border-radius:10px; }
+
+h1 { text-align:center; color:#1f8f5f; }
+
+input, select {
+    padding:6px; margin:5px; width:90%;
+}
+
+button {
+    padding:10px; background:#1f8f5f; color:white;
+    border:none; margin-top:10px; width:100%;
+}
+
+table {
+    width:100%; border-collapse:collapse; margin-top:20px;
+}
+
+thead { background:#1f8f5f; color:white; }
+
+td, th { padding:8px; text-align:center; }
+
+.remover {
+    background:red; color:white; border:none; padding:5px;
+}
+
+.totalBox {
+    margin-top:20px;
+    border-top:3px solid #1f8f5f;
+    padding-top:10px;
+    font-weight:bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>Chapada Orgânica</h1>
+
+Cliente: <input id="cliente"><br>
+Data: <input type="datetime-local" id="data">
+
+<h3>Selecionar Produto</h3>
+
+<select id="produtoSelect" onchange="preencherPreco()"></select>
+
+<input id="peso" placeholder="Kg">
+<input id="preco" placeholder="Preço" readonly>
+
+<button onclick="add()">Adicionar</button>
+
+<h3>Cadastrar Produto</h3>
+
+<input id="novoNome" placeholder="Nome do produto">
+<input id="novoPreco" placeholder="Preço">
+<button onclick="salvarProduto()">Salvar Produto</button>
+
+<table>
+<thead>
+<tr>
+<th>Produto</th>
+<th>Kg</th>
+<th>Preço</th>
+<th>Subtotal</th>
+<th></th>
+</tr>
+</thead>
+<tbody id="lista"></tbody>
+</table>
+
+<div class="totalBox">
+Frete: <input id="frete" value="0"><br>
+Peso total: <span id="totalKg">0</span> kg<br>
+TOTAL: R$ <span id="total">0.00</span>
+</div>
+
+<button onclick="gerarPDF()">Gerar PDF</button>
+
+</div>
+
+<script>
+let produtos = JSON.parse(localStorage.getItem("produtos")) || [];
+let total = 0;
+let totalKg = 0;
+
+document.getElementById("data").value = new Date().toISOString().slice(0,16);
+
+function salvarLocal() {
+    localStorage.setItem("produtos", JSON.stringify(produtos));
+}
+
+function carregarProdutos() {
+    let select = document.getElementById("produtoSelect");
+    select.innerHTML = "<option value=''>Selecione</option>";
+
+    produtos.forEach((p, i) => {
+        select.innerHTML += `<option value="${i}">${p.nome}</option>`;
+    });
+}
+
+function salvarProduto() {
+    let nome = document.getElementById("novoNome").value;
+    let preco = parseFloat(document.getElementById("novoPreco").value.replace(",", "."));
+
+    if (!nome || isNaN(preco)) return alert("Preencha corretamente");
+
+    produtos.push({nome, preco});
+    salvarLocal();
+    carregarProdutos();
+
+    document.getElementById("novoNome").value = "";
+    document.getElementById("novoPreco").value = "";
+}
+
+function preencherPreco() {
+    let i = document.getElementById("produtoSelect").value;
+    if (i === "") return;
+
+    document.getElementById("preco").value = produtos[i].preco;
+}
+
+function numero(v) {
+    return parseFloat(v.replace(",", "."));
+}
+
+function add() {
+    let i = document.getElementById("produtoSelect").value;
+    let peso = numero(document.getElementById("peso").value);
+
+    if (i === "" || isNaN(peso)) return alert("Preencha");
+
+    let produto = produtos[i];
+    let subtotal = produto.preco * peso;
+
+    let tr = document.createElement("tr");
+
+    tr.innerHTML = `
+    <td>${produto.nome}</td>
+    <td>${peso}</td>
+    <td>R$ ${produto.preco.toFixed(2)}</td>
+    <td>R$ ${subtotal.toFixed(2)}</td>
+    <td><button class="remover" onclick="remover(this, ${peso}, ${subtotal})">X</button></td>
+    `;
+
+    document.getElementById("lista").appendChild(tr);
+
+    total += subtotal;
+    totalKg += peso;
+
+    atualizar();
+
+    document.getElementById("peso").value = "";
+    document.getElementById("produtoSelect").value = "";
+    document.getElementById("preco").value = "";
+}
+
+function remover(btn, peso, subtotal) {
+    btn.parentElement.parentElement.remove();
+    total -= subtotal;
+    totalKg -= peso;
+    atualizar();
+}
+
+function atualizar() {
+    let frete = numero(document.getElementById("frete").value || "0");
+    document.getElementById("totalKg").innerText = totalKg.toFixed(2);
+    document.getElementById("total").innerText = (total + frete).toFixed(2);
+}
+
+document.getElementById("frete").addEventListener("input", atualizar);
+
+function gerarPDF() {
+    const { jsPDF } = window.jspdf;
+    let doc = new jsPDF();
+
+    let cliente = document.getElementById("cliente").value || "-";
+    let data = document.getElementById("data").value || "-";
+    let frete = numero(document.getElementById("frete").value || "0");
+
+    doc.setFontSize(14);
+    doc.text("CHAPADA ORGÂNICA", 105, 15, null, null, "center");
+
+    doc.line(10,20,200,20);
+
+    doc.text("Cliente: " + cliente, 10, 30);
+    doc.text("Data: " + data, 10, 37);
+
+    let y = 50;
+
+    doc.setFillColor(31,143,95);
+    doc.rect(10,y,190,8,"F");
+
+    doc.setTextColor(255,255,255);
+    doc.text("PRODUTO", 12,y+6);
+    doc.text("KG", 95,y+6);
+    doc.text("P. UNIT", 120,y+6);
+    doc.text("SUBTOTAL", 155,y+6);
+
+    doc.setTextColor(0,0,0);
+    y+=12;
+
+    document.querySelectorAll("#lista tr").forEach(tr=>{
+        let td = tr.querySelectorAll("td");
+
+        doc.text(td[0].innerText,12,y);
+        doc.text(td[1].innerText,95,y);
+        doc.text(td[2].innerText,120,y);
+        doc.text(td[3].innerText,155,y);
+
+        y+=8;
+    });
+
+    doc.line(10,y,200,y);
+
+    y+=10;
+
+    doc.text("Peso total: " + totalKg.toFixed(2) + " kg",10,y);
+    doc.text("Frete: R$ " + frete.toFixed(2),10,y+8);
+
+    doc.setFontSize(12);
+    doc.text("TOTAL: R$ " + (total+frete).toFixed(2),140,y+15);
+
+    doc.save("nota_chapada.pdf");
+}
+
+carregarProdutos();
+</script>
+
+</body>
+</html>
